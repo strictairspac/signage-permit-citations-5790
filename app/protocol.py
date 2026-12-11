@@ -55,6 +55,18 @@ def dispatch_get(service, actor, path, query):
         return {"events": service.events(actor, query_integer(query, "after", 0))}
     if path == "/v1/measurements":
         return service.measurements(actor, query_integer(query, "generation"))
+    if path == "/v1/effectiveness":
+        return service.effectiveness(actor)
+    if path == "/v1/handovers":
+        number = query.get("handover_no")
+        if number is None or not number.strip() or len(number) > 80:
+            raise BusinessError("Invalid handover_no")
+        return service.open_handover(actor, number)
+    if path == "/v1/receipts":
+        consultation = query.get("consultation_id")
+        if consultation is None or not consultation.strip() or len(consultation) > 80:
+            raise BusinessError("Invalid consultation_id")
+        return service.consultation_receipts(actor, consultation)
     raise Missing("No such endpoint")
 
 
@@ -65,6 +77,11 @@ def dispatch_post(service, actor, path, payload, key):
         return service.preview(actor, payload)
     if path == "/v1/feedback":
         return service.add_feedback(actor, payload)
+    if path == "/v1/handover-claims":
+        return service.claim_handover(actor, payload)
+    if path in {"/v1/consultations", "/v1/adoption-receipts"}:
+        return service.intake(actor, "consultations" if path == "/v1/consultations" else "receipts",
+                              payload, key)
     commands = {"ingest", "stage", "publish", "rollback", "operate"}
     prefix = "/v1/"
     if path.startswith(prefix) and path[len(prefix):] in commands:

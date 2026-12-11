@@ -73,6 +73,38 @@ class HttpTests(CatalogCase):
         status, _, _ = self.request("GET", "/v1/audit?after=1&after=2", PUBLISH_TOKEN)
         self.assertEqual(status, 400)
 
+    def test_handover_claim_retry_and_effectiveness_endpoints(self):
+        consultations = [{"id": "old-c1", "sequence": 1, "variant": "old", "delivered": True},
+                         {"id": "new-c1", "sequence": 1, "variant": "new", "delivered": True}]
+        receipts = [{"id": "old-r1", "sequence": 1, "consultation_id": "old-c1", "citation_id": "cite-a"},
+                    {"id": "old-r1b", "sequence": 1, "consultation_id": "old-c1", "citation_id": "cite-b"}]
+        status, _, intake = self.request("POST", "/v1/consultations", EDIT_TOKEN,
+                                         {"events": consultations}, {"Idempotency-Key": "hc"})
+        self.assertEqual(status, 200)
+        self.assertEqual(intake["accepted"], ["old-c1", "new-c1"])
+        status, _, _ = self.request("POST", "/v1/adoption-receipts", EDIT_TOKEN,
+                                    {"events": receipts}, {"Idempotency-Key": "hr"})
+        self.assertEqual(status, 200)
+        # viewer 不能登记，但可以查成效、领交接单。
+        self.assertEqual(self.request("POST", "/v1/consultations", VIEW_TOKEN,
+                                      {"events": consultations}, {"Idempotency-Key": "denied"})[0], 403)
+        status, _, reading = self.request("GET", "/v1/effectiveness", VIEW_TOKEN)
+        self.assertEqual(status, 200)
+        self.assertEqual(reading["variants"]["old"]["adoption_receipts"], 2)
+        status, _, first = self.request("POST", "/v1/handover-claims", VIEW_TOKEN, {"handover_no": "H-HTTP"})
+        self.assertEqual(status, 200)
+        # 断线重试（同号重领）读回原单。
+        status, _, retry = self.request("POST", "/v1/handover-claims", VIEW_TOKEN, {"handover_no": "H-HTTP"})
+        self.assertEqual(status, 200)
+        self.assertEqual(retry, first)
+        status, _, reopened = self.request("GET", "/v1/handovers?handover_no=H-HTTP", VIEW_TOKEN)
+        self.assertEqual(status, 200)
+        self.assertEqual(reopened["handover_no"], "H-HTTP")
+        status, _, detail = self.request("GET", "/v1/receipts?consultation_id=old-c1", VIEW_TOKEN)
+        self.assertEqual(status, 200)
+        self.assertEqual(detail["receipt_count"], 2)
+        self.assertEqual(self.request("GET", "/v1/handovers?handover_no=missing", VIEW_TOKEN)[0], 404)
+
 
 class CliTests(CatalogCase):
     def run_cli(self, *args, input_json=None):
@@ -97,3 +129,27 @@ class CliTests(CatalogCase):
         denied = self.run_cli("--role", "viewer", "audit")
         self.assertEqual(denied.returncode, 2)
         self.assertIn("error", json.loads(denied.stderr))
+
+    def test_cli_handover_flow(self):
+        consultations = {"events": [
+            {"id": "old-c1", "sequence": 1, "variant": "old", "delivered": True},
+            {"id": "new-c1", "sequence": 1, "variant": "new", "delivered": True}]}
+        result = self.run_cli("consultations", "-", "--key", "cli-c", input_json=consultations)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipts = {"events": [
+            {"id": "old-r1", "sequence": 1, "consultation_id": "old-c1", "citation_id": "cite-a"},
+            {"id": "old-r1b", "sequence": 1, "consultation_id": "old-c1", "citation_id": "cite-b"}]}
+        result = self.run_cli("receipts", "-", "--key", "cli-r", input_json=receipts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_cli("--role", "viewer", "effectiveness")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["variants"]["old"]["adoption_receipts"], 2)
+        result = self.run_cli("--role", "viewer", "handover", "-",
+                              input_json={"handover_no": "CLI-H"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ticket = json.loads(result.stdout)
+        self.assertEqual(ticket["handover_no"], "CLI-H")
+        # 重领读回同一快照。
+        again = self.run_cli("--role", "viewer", "handover", "-",
+                             input_json={"handover_no": "CLI-H"})
+        self.assertEqual(json.loads(again.stdout), ticket)

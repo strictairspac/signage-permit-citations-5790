@@ -54,6 +54,23 @@ docker compose up --build -d
 默认 Compose 端口为 19914，健康检查为 `/healthz`。本地可运行 `python3 -m app serve --seed`。
 可用接口见 [HTTP 字段](docs/http.md)，同页列出上线与回滚规则。
 
+## 引证交接单
+
+夜班领班按交接号从成效查询领取交接单，决定留用哪版标牌材料。
+
+```sh
+# 登记咨询引文送达与采用回执（editor，需 Idempotency-Key）
+python3 -m app consultations consultations.json --key counter-c
+python3 -m app receipts receipts.json --key counter-r
+# 实时成效读数与按交接号领取/重读交接单（viewer 即可）
+python3 -m app effectiveness
+python3 -m app --role viewer handover handover.json
+```
+
+- 采用率 = 采用笔数 / 拿到引文的咨询数；采用笔数按“咨询 × 引文”去重，一笔咨询采用两段引文算两笔且两张回执均可查回，同编号回执重复送达不多算。
+- 差额为新版减旧版的比例，返回精确分数与浮点值，浮点值与实收回执核出的差额相差不超过 1e-9，并直接标明领先版。
+- 交接号首次领取时快照当时已入账的完整读数；同号重领、断线重试和并发领取都读回同一快照，迟到回执只出现在之后另开的新交接号里。
+
 ## 目录结构
 
 ```text
@@ -70,6 +87,7 @@ app/                  Python 应用入口、命令和 HTTP 服务
   search.py           请求读取固定代次并分发给领域引擎
   mutations.py        在同一事务内执行领域操作和重新发布
   feedback.py        曝光与反馈登记
+  handovers.py       咨询/采用回执登记、成效读数与引证交接单快照
   journal.py         幂等回执和审计事件
   domain/            本业务查询、写入规则与演示数据
     contracts.py    项目约定、演示数据和可用操作

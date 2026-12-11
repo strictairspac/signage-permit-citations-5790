@@ -1,9 +1,9 @@
-from app import deltas, feedback, inventory, journal, observability, policies, release_checks, releases
+from app import deltas, feedback, handovers, inventory, journal, observability, policies, release_checks, releases
 from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
 from app.errors import BusinessError
-from app.jsoncodec import integer, object_value
+from app.jsoncodec import integer, object_value, text
 import platform
 from app.mutations import operate
 from app.search import live_search
@@ -75,6 +75,46 @@ class CatalogService:
         actor.require("feedback")
         with self.store.transaction(write=True) as db:
             return feedback.record(db, actor.name, payload)
+
+    def intake(self, actor, kind, body, key):
+        actor.require("edit")
+        body = object_value(body)
+        with self.store.transaction(write=True) as db:
+            def apply():
+                if kind == "consultations":
+                    output = handovers.intake_consultations(db, body.get("events"))
+                elif kind == "receipts":
+                    output = handovers.intake_receipts(db, body.get("events"))
+                else:
+                    raise BusinessError("Unknown intake kind")
+                journal.append(db, actor.name, kind, None, {"result": output})
+                return output
+            return journal.once(db, actor.name, key, kind, body, apply)
+
+    def effectiveness(self, actor):
+        actor.require("handover")
+        with self.store.transaction() as db:
+            return handovers.effectiveness(db)
+
+    def claim_handover(self, actor, payload):
+        actor.require("handover")
+        payload = object_value(payload)
+        handover_no = text(payload.get("handover_no"), "handover_no", 80)
+        with self.store.transaction(write=True) as db:
+            snapshot = handovers.claim(db, actor.name, handover_no)
+            journal.append(db, actor.name, "handover_claim", None,
+                           {"handover_no": handover_no, "leader": snapshot["rate_difference"]["leader"]})
+            return snapshot
+
+    def open_handover(self, actor, handover_no):
+        actor.require("handover")
+        with self.store.transaction() as db:
+            return handovers.open_handover(db, handover_no)
+
+    def consultation_receipts(self, actor, consultation_id):
+        actor.require("handover")
+        with self.store.transaction() as db:
+            return handovers.receipts_for(db, consultation_id)
 
     def edit(self, actor, action, body, key):
         actor.require("publish" if action in {"publish", "rollback"} else

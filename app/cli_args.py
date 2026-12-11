@@ -29,6 +29,14 @@ def parser():
         edit.add_argument("--key", required=True, help="Retry key, unique per actor")
     responses = commands.add_parser("feedback", help="Record feedback on a visible result")
     responses.add_argument("input")
+    for name, help_text in (("consultations", "登记咨询及引文送达情况"),
+                            ("receipts", "登记采用回执（按回执编号幂等）")):
+        intake = commands.add_parser(name, help=help_text)
+        intake.add_argument("input")
+        intake.add_argument("--key", required=True, help="Retry key, unique per actor")
+    handover = commands.add_parser("handover", help="按交接号领取或重读引证交接单")
+    handover.add_argument("input")
+    commands.add_parser("effectiveness", help="读取两版标牌材料的实时成效读数")
     metrics = commands.add_parser("measurements", help="Read indicators for a released version")
     metrics.add_argument("generation", type=int)
     changes = commands.add_parser("deltas", help="Page through staged change metadata")

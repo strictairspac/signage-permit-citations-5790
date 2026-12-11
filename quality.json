@@ -98,6 +98,21 @@
       ]
     },
     {
+      "name": "成效查询与引证交接单",
+      "paths": [
+        "app/handovers.py"
+      ],
+      "tests": [
+        "tests/test_handovers.py::HandoverBaselineTests.test_adoption_rates_look_equal_but_snapshot_names_the_leader",
+        "tests/test_handovers.py::HandoverBaselineTests.test_double_citation_is_two_adopted_entries_but_one_consultation_with_two_findable_receipts",
+        "tests/test_handovers.py::HandoverBaselineTests.test_duplicate_receipt_delivery_is_not_double_counted",
+        "tests/test_handovers.py::HandoverTimingTests.test_ticket_freezes_a_committed_reading_and_later_receipt_flips_leader_on_new_ticket",
+        "tests/test_handovers.py::HandoverTimingTests.test_concurrent_claims_of_one_number_share_one_reading",
+        "tests/test_handovers.py::HandoverPeakTests.test_sixteenfold_load_four_counters_under_six_hundred_ms_with_late_writes",
+        "tests/test_entry_points.py::HttpTests.test_handover_claim_retry_and_effectiveness_endpoints"
+      ]
+    },
+    {
       "name": "领域检索与履约",
       "paths": [
         "app/service.py",
@@ -157,6 +172,18 @@
     {
       "risk": "游标翻页期间的新变化打乱当前批次复核",
       "test": "tests/test_deltas.py::DeltaTests.test_page_bounds_do_not_move_with_new_writes"
+    },
+    {
+      "risk": "交接单未快照已入账读数，迟到回执让已领单据的领先版发生漂移",
+      "test": "tests/test_handovers.py::HandoverTimingTests.test_ticket_freezes_a_committed_reading_and_later_receipt_flips_leader_on_new_ticket"
+    },
+    {
+      "risk": "采用率差额按低精度小数计算，几乎相等的两版被误判为持平",
+      "test": "tests/test_handovers.py::HandoverBaselineTests.test_adoption_rates_look_equal_but_snapshot_names_the_leader"
+    },
+    {
+      "risk": "重复送达的采用回执或同引文二次登记被多算一张",
+      "test": "tests/test_handovers.py::HandoverBaselineTests.test_duplicate_receipt_delivery_is_not_double_counted"
     }
   ]
 }

@@ -1,4 +1,4 @@
-VERSION = 1
+VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -76,7 +76,28 @@ CREATE TABLE IF NOT EXISTS responses (
     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (impression, item, event)
 );
+CREATE TABLE IF NOT EXISTS consultations (
+    id TEXT PRIMARY KEY,
+    sequence INTEGER NOT NULL CHECK(sequence > 0),
+    variant TEXT NOT NULL CHECK(variant IN ('old','new')),
+    delivered INTEGER NOT NULL CHECK(delivered IN (0,1))
+);
+CREATE TABLE IF NOT EXISTS adoption_receipts (
+    id TEXT PRIMARY KEY,
+    sequence INTEGER NOT NULL CHECK(sequence > 0),
+    consultation_id TEXT NOT NULL REFERENCES consultations(id),
+    citation_id TEXT NOT NULL,
+    UNIQUE (consultation_id, citation_id)
+);
+CREATE TABLE IF NOT EXISTS handovers (
+    handover_no TEXT PRIMARY KEY,
+    actor TEXT NOT NULL,
+    snapshot TEXT NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE INDEX IF NOT EXISTS changes_by_document ON changes(document_id, change_no DESC);
 CREATE INDEX IF NOT EXISTS impression_actor ON impressions(actor, generation);
 CREATE INDEX IF NOT EXISTS journal_generation ON journal(generation, event DESC);
+CREATE INDEX IF NOT EXISTS consultations_variant ON consultations(variant, delivered);
+CREATE INDEX IF NOT EXISTS adoption_receipts_consultation ON adoption_receipts(consultation_id);
 """
